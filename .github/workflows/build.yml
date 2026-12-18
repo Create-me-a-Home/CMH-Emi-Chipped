@@ -1,12 +1,12 @@
 name: Build Mod
 
+# No build on every commit: run by hand (Actions > Build Mod > Run workflow),
+# or push a v* tag to build and publish the release.
 on:
+  workflow_dispatch:
   push:
-    branches: ["**"]
     tags:
       - "v*"
-  pull_request:
-    branches: ["**"]
 
 permissions:
   contents: write
