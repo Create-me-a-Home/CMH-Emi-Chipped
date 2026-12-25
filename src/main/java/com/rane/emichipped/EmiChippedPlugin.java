@@ -3,16 +3,20 @@ package com.rane.emichipped;
 import dev.emi.emi.api.EmiPlugin;
 import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.recipe.EmiRecipeCategory;
+import dev.emi.emi.api.stack.EmiIngredient;
 import dev.emi.emi.api.stack.EmiStack;
 import net.minecraft.item.Item;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.tag.TagKey;
 import net.minecraft.util.Identifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.*;
 
 public class EmiChippedPlugin implements EmiPlugin {
+    private static final Logger LOGGER = LoggerFactory.getLogger("emi_chipped");
     
     // Recipe type IDs for all Chipped workbenches
     public static final Identifier BOTANIST_ID = new Identifier("chipped", "botanist_workbench");
@@ -187,7 +191,6 @@ public class EmiChippedPlugin implements EmiPlugin {
     
     @Override
     public void register(EmiRegistry registry) {
-        System.out.println("[EMI Chipped] Plugin starting...");
         
         // Register all categories
         registry.addCategory(BOTANIST_CATEGORY);
@@ -197,7 +200,6 @@ public class EmiChippedPlugin implements EmiPlugin {
         registry.addCategory(MASON_CATEGORY);
         registry.addCategory(ALCHEMY_CATEGORY);
         registry.addCategory(MECHANIST_CATEGORY);
-        System.out.println("[EMI Chipped] All categories registered");
         
         // Add workstations
         registry.addWorkstation(BOTANIST_CATEGORY, 
@@ -214,83 +216,53 @@ public class EmiChippedPlugin implements EmiPlugin {
             EmiStack.of(Registries.ITEM.get(new Identifier("chipped", "alchemy_bench"))));
         registry.addWorkstation(MECHANIST_CATEGORY, 
             EmiStack.of(Registries.ITEM.get(new Identifier("chipped", "tinkering_table"))));
-        System.out.println("[EMI Chipped] All workstations registered");
         
         // Load Chipped recipes by reading tags from registry
         loadChippedRecipesFromTags(registry);
     }
     
     private void loadChippedRecipesFromTags(EmiRegistry registry) {
-        int totalRecipes = 0;
-        Map<String, Integer> recipeCountByType = new HashMap<>();
-        
-        System.out.println("[EMI Chipped] Loading recipes from tag registry...");
-        
+        int totalTags = 0;
+        int totalItems = 0;
+        int totalPages = 0;
+
         for (Map.Entry<String, WorkbenchInfo> entry : WORKBENCH_INFO.entrySet()) {
             String workbenchType = entry.getKey();
             WorkbenchInfo info = entry.getValue();
-            
-            // Build a map of tag -> items for this workbench
-            Map<String, List<Item>> tagToItems = new HashMap<>();
-            
+            int tags = 0;
+            int itemCount = 0;
+            int pageCount = 0;
+
             for (String tagName : info.tagNames) {
                 TagKey<Item> tag = TagKey.of(RegistryKeys.ITEM, new Identifier("chipped", tagName));
-                List<Item> itemsInTag = new ArrayList<>();
-                
-                // Iterate through all registered items and check if they have this tag
-                for (Item item : Registries.ITEM) {
-                    if (item.getRegistryEntry().isIn(tag)) {
-                        itemsInTag.add(item);
-                    }
+                Set<Item> uniqueItems = new HashSet<>();
+                Registries.ITEM.iterateEntries(tag).forEach(item -> uniqueItems.add(item.value()));
+                List<Item> items = new ArrayList<>(uniqueItems);
+                items.sort(Comparator.comparingInt(Registries.ITEM::getRawId));
+                if (items.size() < 2) {
+                    continue;
                 }
-                
-                if (!itemsInTag.isEmpty()) {
-                    tagToItems.put(tagName, itemsInTag);
-                    System.out.println("[EMI Chipped] Tag '" + tagName + "' has " + itemsInTag.size() + " items");
+
+                List<EmiStack> stacks = new ArrayList<>();
+                for (Item item : items) {
+                    stacks.add(EmiStack.of(item));
                 }
+                EmiIngredient input = EmiIngredient.of(stacks);
+                List<List<EmiStack>> pages = ChippedPages.pages(stacks, ChippedPages.PAGE_SIZE);
+                for (int i = 0; i < pages.size(); i++) {
+                    Identifier id = new Identifier("emi_chipped", "/" + workbenchType + "/" + tagName + "/" + i);
+                    registry.addRecipe(new ChippedEmiRecipe(id, info.category, input, pages.get(i)));
+                }
+                tags++;
+                itemCount += items.size();
+                pageCount += pages.size();
             }
-            
-            // Create specific recipes: for each item, create a recipe showing what it can transform into
-            int workbenchRecipeCount = 0;
-            
-            for (Map.Entry<String, List<Item>> tagEntry : tagToItems.entrySet()) {
-                String tagName = tagEntry.getKey();
-                List<Item> itemsInTag = tagEntry.getValue();
-                
-                // For each specific item in this tag
-                for (Item inputItem : itemsInTag) {
-                    // Create output list (all items in tag EXCEPT this input item)
-                    List<EmiStack> outputs = new ArrayList<>();
-                    for (Item outputItem : itemsInTag) {
-                        if (outputItem != inputItem) {
-                            outputs.add(EmiStack.of(outputItem));
-                        }
-                    }
-                    
-                    // Only create recipe if there are outputs
-                    if (!outputs.isEmpty()) {
-                        String inputItemId = Registries.ITEM.getId(inputItem).toString();
-                        Identifier recipeId = new Identifier("chipped", 
-                            "emi/" + workbenchType + "/" + tagName + "/" + inputItemId.hashCode());
-                        
-                        registry.addRecipe(new ChippedEmiRecipe(
-                            recipeId,
-                            info.category,
-                            EmiStack.of(inputItem),
-                            outputs
-                        ));
-                        totalRecipes++;
-                        workbenchRecipeCount++;
-                    }
-                }
-            }
-            
-            recipeCountByType.put(workbenchType, workbenchRecipeCount);
-            System.out.println("[EMI Chipped] " + workbenchType + " generated " + workbenchRecipeCount + " recipes");
+
+            LOGGER.info("{}: {} tags kept, {} items, {} pages", workbenchType, tags, itemCount, pageCount);
+            totalTags += tags;
+            totalItems += itemCount;
+            totalPages += pageCount;
         }
-        
-        System.out.println("[EMI Chipped] Added " + totalRecipes + " total recipes");
-        recipeCountByType.forEach((type, count) -> 
-            System.out.println("[EMI Chipped]   - " + type + ": " + count + " recipes"));
+        LOGGER.info("Total: {} tags kept, {} items, {} pages", totalTags, totalItems, totalPages);
     }
 }

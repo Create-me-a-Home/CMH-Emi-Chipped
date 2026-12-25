@@ -37,8 +37,7 @@ emi-chipped/
 │       └── assets/emi_chipped/
 │           └── lang/en_us.json        # Translations
 ├── libs/
-│   ├── emi-1.1.22+1.20.1+fabric.jar              # Local EMI dependency
-│   └── chipped-fabric-1_20_1-3_0_7.jar           # Local Chipped dependency
+│   └── emi-1.1.22+1.20.1+fabric.jar              # Local EMI dependency (compile only)
 ├── build.gradle                       # Build configuration
 ├── gradle.properties                  # Version numbers and mod metadata
 └── settings.gradle                    # Project name
@@ -95,7 +94,9 @@ Edit `EmiChippedPlugin.java`. This is where Chipped's workbench recipe types are
 Create a new file under `src/main/resources/assets/emi_chipped/lang/`, e.g. `de_de.json`, following the same key-value format as `en_us.json`.
 
 ### Updating dependencies
-If you need a newer version of EMI or Chipped, replace the `.jar` files in the `libs/` folder and update the filenames referenced in `build.gradle`.
+If you need a newer version of EMI, replace its `.jar` in the `libs/` folder, update the filename referenced in `build.gradle`, and add it with `git add -f` (`libs/*.jar` is in `.gitignore`).
+
+Chipped is not needed to build: the plugin only reads Chipped's item tags at runtime. Do not commit Chipped's jar: its assets are "All Rights Reserved" under the Terrarium License.
 
 ---
 

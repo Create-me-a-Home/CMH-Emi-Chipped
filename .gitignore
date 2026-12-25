@@ -25,3 +25,6 @@ local.properties
 # OS files
 .DS_Store
 Thumbs.db
+
+# Third-party jars stay out of git (Chipped assets are All Rights Reserved). The EMI jar was tracked before this rule and stays tracked.
+libs/*.jar
